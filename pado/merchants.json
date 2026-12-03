@@ -1,0 +1,42 @@
+[
+  {
+    "code": "HAEUNDAE-01",
+    "name": "해운대 바다횟집",
+    "category": "food",
+    "categoryLabel": "식당",
+    "area": "해운대",
+    "addr": "C5LGcBop6qLYgqEJMF23Q2cRkJ7VHZ9kPd76XynnVUYG",
+    "qr": "assets/qr-haeundae.png",
+    "perk": "예약금 15,000원 · 4인석"
+  },
+  {
+    "code": "GWANGALLI-02",
+    "name": "광안리 파도서프",
+    "category": "leisure",
+    "categoryLabel": "레저",
+    "area": "광안리",
+    "addr": "6anfhgMafdDxqUE23QzBmYt2pCAZzANVDPge1y7QGquA",
+    "qr": "assets/qr-gwangalli.png",
+    "perk": "강습 예약금 · 2시간"
+  },
+  {
+    "code": "NAMPO-03",
+    "name": "남포동 씨앗커피",
+    "category": "cafe",
+    "categoryLabel": "카페",
+    "area": "남포동",
+    "addr": "FGqQuQ6noBNGNaxtJgbk9mwHLnER4URZZM3WcJbDVzGu",
+    "qr": "assets/qr-nampo.png",
+    "perk": "원두 200g · 8,000원"
+  },
+  {
+    "code": "SEOUL-ONLINE-09",
+    "name": "서울 온라인 기념품몰",
+    "category": "online",
+    "categoryLabel": "온라인",
+    "area": "서울",
+    "addr": "CxSAqECXdUUTbGKLPtCK2VoimqhSTsGvwzDf6NTyhQMP",
+    "qr": "",
+    "perk": "허용 목록 밖 매장 (차단 시연용)"
+  }
+]

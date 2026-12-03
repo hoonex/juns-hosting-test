@@ -1,0 +1,9 @@
+{
+  "agent": "버디",
+  "perTxLimit": 20000,
+  "dailyLimit": 50000,
+  "merchants": ["HAEUNDAE-01", "GWANGALLI-02", "NAMPO-03"],
+  "categories": ["food", "leisure", "cafe"],
+  "validUntil": "2026-12-31T23:59:59+09:00",
+  "duplicateWindowMs": 180000
+}

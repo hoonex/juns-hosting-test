@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>파도지갑 — AI 여행 비서 지출 한도 지갑 (Solana devnet)</title>
+<meta name="description" content="부산 여행 AI 비서에게 하루·건당·허용 매장 한도를 걸어 결제를 맡기는 지출 한도 지갑. Solana devnet 프로토타입.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script src="vendor/web3.min.js"></script>
+<script src="lib/policy.js"></script>
+<style>
+  :root{
+    --ink:#0b1a26; --sea:#0d3352; --sea-2:#15496e;
+    --accent:#1fc7b0; --accent-ink:#04302c; --blue:#3f8fd8;
+    --paper:#f4f7fa; --card:#ffffff; --line:#e2e9f0; --muted:#66798c;
+    --ok:#0d8f6d; --warn:#a45c00; --danger:#b93b2b;
+    --r:18px; --shadow:0 8px 28px rgba(11,26,38,.07), 0 1px 4px rgba(11,26,38,.04);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    font-size:15px; line-height:1.55; -webkit-font-smoothing:antialiased; word-break:keep-all;
+    padding-bottom:calc(30px + env(safe-area-inset-bottom));
+  }
+  a{color:var(--sea-2)}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+
+  header.top{position:relative;color:#eaf6ff;overflow:hidden;background:linear-gradient(155deg,#04121f 0%,#0b3350 58%,#104d6f 100%)}
+  header.top::after{
+    content:"";position:absolute;left:0;right:0;bottom:-1px;height:44px;pointer-events:none;
+    background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 60' preserveAspectRatio='none'><path d='M0 34c120 16 240 16 360 2s240-18 360-4 240 22 360 8 240-20 360-14v34H0z' fill='%23f4f7fa'/></svg>") bottom/100% 100% no-repeat;
+  }
+  .top-in{display:flex;align-items:center;gap:12px;padding:20px 0 44px}
+  .brand{display:flex;align-items:center;gap:11px}
+  .brand-mark{width:40px;height:40px;border-radius:13px;background:rgba(31,199,176,.14);display:grid;place-items:center;border:1px solid rgba(31,199,176,.32)}
+  .brand-mark svg{width:23px;height:23px}
+  .brand h1{font-size:16px;margin:0;letter-spacing:-.2px}
+  .brand h1 span{font-weight:500;color:#9fc3d8;font-size:12px;margin-left:6px;letter-spacing:.02em}
+  .brand p{margin:2px 0 0;font-size:12px;color:#a6c4d8}
+  .net{margin-left:auto;font-size:11px;letter-spacing:.12em;text-transform:uppercase;border:1px solid rgba(166,196,216,.32);color:#cfe6f6;border-radius:999px;padding:5px 10px;white-space:nowrap}
+
+  nav.tabs{display:flex;gap:6px;margin:4px 0 18px;background:#e8eff6;padding:5px;border-radius:14px;position:sticky;top:8px;z-index:6}
+  nav.tabs button{flex:1;border:0;background:transparent;color:#43596e;font:inherit;font-weight:600;font-size:14px;padding:10px 4px;border-radius:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+  nav.tabs button svg{width:16px;height:16px}
+  nav.tabs button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(11,26,38,.08)}
+
+  .grid{display:grid;gap:16px}
+  @media(min-width:900px){.grid.split{grid-template-columns:.98fr 1.02fr;align-items:start}}
+  .stack{display:grid;gap:14px}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px}
+  .card h2{margin:0 0 3px;font-size:15px;letter-spacing:-.2px}
+  .card h3{margin:0;font-size:14px}
+  .sub{margin:0;color:var(--muted);font-size:12.5px}
+  .rule{height:1px;background:var(--line);margin:14px 0}
+  .between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+  .muted{color:var(--muted)} .small{font-size:12.5px}
+  .tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:999px;background:#e9f7f4;color:#0a755c;white-space:nowrap}
+  .tag.warn{background:#fff3e0;color:#8a5300}
+  .tag.gray{background:#eef2f6;color:#57697c}
+  .tag.live{background:#e7f2ff;color:#0b5aa0}
+  .tag.bad{background:#fdecea;color:#9c2f21}
+
+  button.btn{border:0;border-radius:13px;font:inherit;font-weight:700;font-size:14.5px;padding:13px 16px;cursor:pointer;background:var(--sea);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .06s ease,opacity .15s}
+  button.btn:active{transform:translateY(1px)}
+  button.btn:disabled{opacity:.45;cursor:not-allowed}
+  button.btn.ghost{background:#eef3f8;color:var(--sea)}
+  button.btn.small{padding:8px 11px;font-size:12.5px;border-radius:10px}
+  button.btn.accent{background:var(--accent);color:var(--accent-ink)}
+  button.btn.wide{width:100%}
+
+  .addr{background:#f6f9fc;border:1px dashed #cfdce8;border-radius:11px;padding:8px 10px;word-break:break-all;color:#274159;font-size:12px}
+  .bal{display:flex;align-items:baseline;gap:7px}
+  .bal strong{font-size:23px;letter-spacing:-.5px}
+
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;font-size:13px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+
+  /* 정책 입력 */
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:8px 11px;font:inherit;font-weight:600;font-size:13px;cursor:pointer;color:#2b4358}
+  .chip[aria-pressed="true"]{border-color:var(--sea);background:var(--sea);color:#fff}
+  .field{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:11px;padding:9px 12px;background:#fff}
+  .field input{border:0;outline:0;font:inherit;font-size:16px;font-weight:700;width:100%;color:var(--ink);background:transparent}
+  .field .unit{color:var(--muted);font-weight:600;font-size:12.5px}
+  .lbl{display:block;font-size:12.5px;font-weight:600;color:#43596e;margin-bottom:7px}
+
+  .merch-pick{display:grid;gap:8px}
+  .mpick{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:9px 11px;background:#fff;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%}
+  .mpick[aria-pressed="true"]{border-color:var(--accent);background:#f1fdfa}
+  .mpick .box{width:18px;height:18px;border-radius:5px;border:1.5px solid #c8d5e2;display:grid;place-items:center;flex:0 0 auto}
+  .mpick[aria-pressed="true"] .box{background:var(--accent);border-color:var(--accent)}
+  .mpick .box svg{width:12px;height:12px;color:#04302c;opacity:0}
+  .mpick[aria-pressed="true"] .box svg{opacity:1}
+  .mpick b{display:block;font-size:13.5px}
+  .mpick span{font-size:11.5px;color:var(--muted)}
+
+  /* 영수증(정책 카드) */
+  .receipt{background:#fbfdff;border:1px solid #dbe7f1;border-radius:14px;padding:15px}
+  .receipt .line{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px dashed #e4edf4}
+  .receipt .line:last-child{border-bottom:0}
+  .receipt .line b{font-variant-numeric:tabular-nums}
+  .receipt .line.wide{display:block}
+  .receipt .line.wide b{display:block;font-weight:600;margin-top:3px}
+
+  /* 진행률 */
+  .meter{height:9px;border-radius:999px;background:#e7eef5;overflow:hidden}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,#1fc7b0,#3f8fd8);width:0;transition:width .45s ease}
+
+  /* 비서 대화 */
+  .chat{display:grid;gap:9px}
+  .bubble{max-width:88%;border-radius:14px;padding:11px 13px;font-size:13.5px;border:1px solid var(--line);background:#fff}
+  .bubble.me{margin-left:auto;background:#e9f2fa;border-color:#d3e4f2}
+  .bubble .who{display:block;font-size:11px;color:var(--muted);margin-bottom:3px;font-weight:600}
+
+  ul.steps{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+  ul.steps>li{border:1px solid var(--line);border-radius:13px;padding:11px 12px;background:#fff;display:flex;gap:10px;align-items:flex-start}
+  ul.steps>li .dot{width:9px;height:9px;border-radius:50%;background:#cfdae5;margin-top:6px;flex:0 0 auto}
+  ul.steps>li.ok .dot{background:var(--accent)}
+  ul.steps>li.bad .dot{background:#d0574a}
+  ul.steps>li.sim .dot{background:#dda52c}
+  ul.steps>li.run .dot{background:var(--blue);animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  ul.steps>li .body{flex:1;min-width:0}
+  ul.steps>li .body b{display:block;font-size:13.5px}
+  ul.steps>li .body .why{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+  ul.steps>li .side{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto;margin-left:2px}
+  ul.steps>li .amt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13.5px}
+
+  .note{border-radius:13px;padding:12px 13px;background:#fff8e8;border:1px solid #f1e0bd;color:#6b4a12;font-size:12.5px}
+  .note b{color:#573b08}
+  .note.blue{background:#eff6fd;border-color:#d5e6f6;color:#1d4a72}
+  .fineprint{font-size:11.5px;color:var(--muted);margin:9px 0 0}
+
+  .steps-num{counter-reset:s;display:grid;gap:11px;margin:0;padding:0;list-style:none}
+  .steps-num li{counter-increment:s;display:flex;gap:10px;font-size:13.5px}
+  .steps-num li b{display:block;margin-bottom:1px}
+  .steps-num li::before{content:counter(s);flex:0 0 22px;height:22px;border-radius:50%;background:#e6f7f4;color:#0a755c;font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+  code{background:#eef3f8;border-radius:6px;padding:1px 5px;font-size:12px}
+  .table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .table th,.table td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  .table th{color:var(--muted);font-weight:600}
+  .hide{display:none !important}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  footer.wrap{margin-top:22px;color:var(--muted);font-size:11.5px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-in">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#1fc7b0" stroke-width="1.9" stroke-linecap="round">
+          <path d="M2.2 13.4c2.3 0 2.3-2.3 4.6-2.3s2.3 2.3 4.6 2.3 2.3-2.3 4.6-2.3 2.3 2.3 4.6 2.3"/>
+          <path d="M2.2 18.2c2.3 0 2.3-2.3 4.6-2.3s2.3 2.3 4.6 2.3 2.3-2.3 4.6-2.3 2.3 2.3 4.6 2.3"/>
+          <path d="M9 4.6h6M12 4.6V9" opacity=".85"/>
+        </svg>
+      </div>
+      <div>
+        <h1>파도지갑 <span>PADO</span></h1>
+        <p>AI 비서에게 맡기는 부산 결제 · 지출 한도 지갑</p>
+      </div>
+    </div>
+    <span class="net">Solana devnet</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="tabs" role="tablist" aria-label="화면 전환">
+    <button role="tab" id="tab-owner" aria-selected="true" aria-controls="panel-owner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c1.4-3.6 4.2-5.3 7.5-5.3s6.1 1.7 7.5 5.3"/></svg>
+      여행자
+    </button>
+    <button role="tab" id="tab-agent" aria-selected="false" aria-controls="panel-agent">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7.5" width="16" height="11" rx="3.2"/><path d="M9 12.2v2M15 12.2v2M12 4v3.5"/></svg>
+      AI 비서
+    </button>
+    <button role="tab" id="tab-merchant" aria-selected="false" aria-controls="panel-merchant">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9.5V20h16V9.5"/><path d="M3 9.5 5 4h14l2 5.5a3 3 0 0 1-5.6 1.4 3 3 0 0 1-5.4 0A3 3 0 0 1 3 9.5Z"/></svg>
+      매장
+    </button>
+    <button role="tab" id="tab-about" aria-selected="false" aria-controls="panel-about">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.9" r=".9" fill="currentColor" stroke="none"/></svg>
+      작동 원리
+    </button>
+  </nav>
+
+  <!-- ============ 여행자 ============ -->
+  <section id="panel-owner" class="panel" role="tabpanel" aria-labelledby="tab-owner">
+    <div class="grid split">
+      <div class="stack">
+        <div class="card">
+          <div class="between">
+            <div>
+              <h2>위임 중인 비서</h2>
+              <p class="sub" id="agent-sub">AI 비서가 내 지갑 대신 결제합니다. 한도는 아래에서 정합니다.</p>
+            </div>
+            <span class="tag" id="agent-state">위임 중</span>
+          </div>
+          <div class="rule"></div>
+          <div class="row" style="justify-content:space-between">
+            <div class="row" style="gap:10px">
+              <div class="brand-mark" style="width:34px;height:34px;border-radius:11px">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#1fc7b0" stroke-width="1.9"><rect x="4" y="7.5" width="16" height="11" rx="3.2"/><path d="M9 12.2v2M15 12.2v2"/></svg>
+              </div>
+              <div>
+                <h3>버디 <span class="small muted">AI 여행 비서</span></h3>
+                <p class="sub">예약 · 강습 · 카페 주문을 대신 처리</p>
+              </div>
+            </div>
+            <div class="bal"><strong id="agent-bal">—</strong><span class="small muted">SOL</span></div>
+          </div>
+          <div class="addr mono" id="agent-addr" style="margin-top:10px">—</div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn ghost small" id="btn-refresh">잔액 새로고침</button>
+            <span class="small muted" id="agent-mode">온체인 조회</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>오늘 쓴 돈</h2>
+          <p class="sub" id="spent-sub">비서 지갑의 오늘 결제를 체인에서 다시 계산합니다.</p>
+          <div class="rule"></div>
+          <div class="bal" style="margin-bottom:9px">
+            <strong id="spent-krw">0원</strong>
+            <span class="small muted" id="spent-of">/ 50,000원</span>
+            <span class="tag gray" id="spent-src" style="margin-left:auto">온체인 기준</span>
+          </div>
+          <div class="meter"><i id="spent-bar"></i></div>
+          <div class="between" style="margin-top:8px">
+            <span class="small muted" id="spent-left">남은 한도 50,000원</span>
+            <span class="small muted" id="spent-count">결제 0건</span>
+          </div>
+          <div id="sim-note" class="fineprint hide"></div>
+        </div>
+
+        <div class="card">
+          <h2>정책 정하기</h2>
+          <p class="sub">AI에게 돈을 맡길 때 걸어 두는 조건입니다. 바꾸면 바로 적용됩니다.</p>
+          <div class="rule"></div>
+
+          <label class="lbl" for="per-tx">건당 한도</label>
+          <div class="chips" id="per-tx-chips"></div>
+          <div class="field" style="margin-top:8px">
+            <input id="per-tx" type="number" inputmode="numeric" min="1000" step="1000" value="20000" aria-label="건당 한도(원)">
+            <span class="unit">원</span>
+          </div>
+
+          <label class="lbl" for="daily" style="margin-top:14px">하루 한도</label>
+          <div class="chips" id="daily-chips"></div>
+          <div class="field" style="margin-top:8px">
+            <input id="daily" type="number" inputmode="numeric" min="1000" step="1000" value="50000" aria-label="하루 한도(원)">
+            <span class="unit">원</span>
+          </div>
+
+          <label class="lbl" style="margin-top:14px">허용 매장</label>
+          <div class="merch-pick" id="merch-picks"></div>
+
+          <label class="lbl" for="until" style="margin-top:14px">위임 기간</label>
+          <select id="until" class="field" style="width:100%;font:inherit;font-weight:600">
+            <option value="today">오늘 자정까지</option>
+            <option value="week">이번 주 일요일까지</option>
+            <option value="month" selected>12월 31일까지</option>
+          </select>
+
+          <button class="btn accent wide" id="btn-apply" style="margin-top:15px">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12.5 9 17.5 20 6.5"/></svg>
+            이 조건으로 비서에게 위임
+          </button>
+          <p class="fineprint" id="apply-note">정책은 비서의 결제 판정에 바로 쓰입니다.</p>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <div class="between">
+            <h2>비서가 받은 조건</h2>
+            <span class="tag live" id="policy-state">적용됨</span>
+          </div>
+          <p class="sub">내가 정한 범위 밖이면 비서는 서명하지 못합니다.</p>
+          <div class="rule"></div>
+          <div class="receipt" id="policy-receipt"></div>
+          <div class="row" style="margin-top:12px">
+            <span class="tag gray" id="policy-tag">perTx=20000|daily=50000</span>
+          </div>
+          <p class="fineprint">이 한도 값은 결제 트랜잭션의 메모에 그대로 적힙니다. 나중에 explorer에서 어느 조건으로 결제됐는지 확인할 수 있습니다.</p>
+        </div>
+
+        <div class="card">
+          <div class="between">
+            <h2>결제 기록</h2>
+            <span class="small muted" id="log-src">비서 지갑 · 최근 7건</span>
+          </div>
+          <div class="rule"></div>
+          <ul class="steps" id="log-list"><li><span class="dot"></span><span class="body"><b class="muted small">아직 결제 기록이 없습니다.</b></span></li></ul>
+        </div>
+
+        <div class="note blue">
+          <b>AI에게 무엇을 맡겼나.</b> 여행자는 “부산 하루 코스”처럼 목적만 말하고, 예약금·강습비·커피값 결제는 비서가 처리합니다. 여행자는 카드번호를 주지 않고 <b>한도와 허용 매장만</b> 줍니다.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ AI 비서 ============ -->
+  <section id="panel-agent" class="panel hide" role="tabpanel" aria-labelledby="tab-agent">
+    <div class="grid split">
+      <div class="stack">
+        <div class="card">
+          <div class="between">
+            <div>
+              <h2>버디의 심부름</h2>
+              <p class="sub">부산 하루 코스 · 예약 3곳 + 재시도 + 목록 밖 주문</p>
+            </div>
+            <span class="tag gray" id="run-state">대기</span>
+          </div>
+          <div class="rule"></div>
+          <div class="chat">
+            <div class="bubble me"><span class="who">나</span>부산 하루로 예약이랑 서핑 강습, 커피까지 알아서 해줘. 한도는 정해둔 대로.</div>
+            <div class="bubble"><span class="who">버디</span>네. 해운대 예약금 → 남포동 원두 → 광안리 강습 순서로 결제를 시도할게요. 한도를 넘으면 서명하지 않고 멈춥니다.</div>
+          </div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn" id="btn-run">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4.5 19 12 7 19.5z"/></svg>
+              심부름 실행
+            </button>
+            <button class="btn ghost" id="btn-reset">초기화</button>
+          </div>
+          <p class="fineprint">승인된 결제는 <b>실제 devnet 트랜잭션</b>으로 전송됩니다. 자금이 없으면 시뮬레이션으로 표시하고 그 사실을 숨기지 않습니다.</p>
+        </div>
+
+        <div class="card">
+          <h2>비서 지갑</h2>
+          <div class="rule" style="margin-top:10px"></div>
+          <div class="bal"><strong id="a-bal">—</strong><span class="small muted">SOL</span><span class="tag live" id="a-net" style="margin-left:auto">devnet</span></div>
+          <div class="addr mono" id="a-addr" style="margin-top:9px">—</div>
+          <p class="fineprint">비서는 자기 지갑으로 결제합니다. 여행자는 비서 지갑에 한도만큼만 넣어 둡니다.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="between">
+          <h2>결제 시도</h2>
+          <span class="small muted" id="run-summary">아직 실행 전</span>
+        </div>
+        <div class="rule"></div>
+        <ul class="steps" id="run-list"></ul>
+        <div id="run-result" class="hide" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 매장 ============ -->
+  <section id="panel-merchant" class="panel hide" role="tabpanel" aria-labelledby="tab-merchant">
+    <div class="grid split">
+      <div class="card">
+        <div class="between">
+          <div>
+            <h2>매장 정산</h2>
+            <p class="sub" id="m-sub">매장을 고르면 온체인 잔액과 정산 내역이 보입니다.</p>
+          </div>
+          <button class="btn ghost small" id="m-refresh">새로고침</button>
+        </div>
+        <div class="rule"></div>
+        <div class="merch-pick" id="merch-list"></div>
+        <div class="bal" style="margin-top:12px">
+          <strong id="m-bal">—</strong><span class="small muted">SOL</span>
+          <span class="tag live" id="m-status" style="margin-left:auto">devnet 조회</span>
+        </div>
+        <div class="addr mono" id="m-addr" style="margin-top:8px">—</div>
+        <p class="fineprint">정산 대기일이 없습니다. 트랜잭션이 확정된 순간 잔액에 들어옵니다.</p>
+      </div>
+
+      <div class="card">
+        <h2>최근 정산</h2>
+        <p class="sub">매장 주소로 들어온 온체인 거래입니다. 메모에서 주문 정보를 읽습니다.</p>
+        <div class="rule"></div>
+        <ul class="steps" id="m-tx"><li><span class="dot"></span><span class="body"><b class="muted small">조회된 정산이 없습니다.</b></span></li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 작동 원리 ============ -->
+  <section id="panel-about" class="panel hide" role="tabpanel" aria-labelledby="tab-about">
+    <div class="grid split">
+      <div class="stack">
+        <div class="card">
+          <h2>이 지갑이 하는 일</h2>
+          <p class="sub" style="margin-bottom:12px">AI 비서가 사람 대신 API를 부르고 결제하는 시대의 지갑입니다. 카드를 주는 대신 <b>한도</b>를 줍니다.</p>
+          <ol class="steps-num">
+            <li><b>여행자가 조건을 정합니다.</b> 건당 한도·하루 한도·허용 매장·위임 기간. 카드번호는 넘기지 않습니다.</li>
+            <li><b>비서가 예약 API를 부릅니다.</b> 예약 API가 “결제 필요(HTTP 402)”로 응답하면 결제를 만들려고 합니다.</li>
+            <li><b>지갑이 조건과 대조합니다.</b> 범위 안이면 서명하고, 밖이면 서명하지 않습니다. 이 판정이 이 화면의 승인/차단입니다.</li>
+            <li><b>매장은 즉시 정산됩니다.</b> 솔라나 트랜잭션이 확정되면 매장 지갑 잔액에 바로 들어가고, 결제 조건은 메모에 남습니다.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h2>왜 솔라나인가</h2>
+          <div class="rule" style="margin-top:10px"></div>
+          <table class="table">
+            <tr><th>항목</th><th>값</th></tr>
+            <tr><td>트랜잭션 수수료</td><td>0.000005 SOL (데모 환율로 약 0.001원)</td></tr>
+            <tr><td>확정 시간</td><td>1초 안팎 (devnet 실측 슬롯 0.24초)</td></tr>
+            <tr><td>정산 대기</td><td>없음 — 확정 즉시 매장 지갑 입금</td></tr>
+            <tr><td>기록</td><td>누구나 explorer에서 조건·금액·매장 확인</td></tr>
+          </table>
+          <p class="fineprint">작은 결제가 잦은 AI 대리 결제에서는 수수료와 정산 지연이 그대로 비용이 됩니다. 카드 수수료(영세 0.4%~2%)와 비교하는 표는 제안서에 있습니다.</p>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="card">
+          <h2>지금 되는 것 / 아직 아닌 것</h2>
+          <div class="rule" style="margin-top:10px"></div>
+          <table class="table">
+            <tr><th>기능</th><th>상태</th></tr>
+            <tr><td>devnet 트랜잭션 전송·확정</td><td><span class="tag">됨</span></td></tr>
+            <tr><td>한도·매장 조건 판정</td><td><span class="tag">됨</span> (지갑 앱 안)</td></tr>
+            <tr><td>오늘 사용액 체인 재계산</td><td><span class="tag">됨</span></td></tr>
+            <tr><td>매장별 정산 조회</td><td><span class="tag">됨</span></td></tr>
+            <tr><td>한도를 온체인 프로그램으로 강제</td><td><span class="tag warn">다음 단계</span></td></tr>
+            <tr><td>원화 정산(오프램프)</td><td><span class="tag warn">다음 단계</span></td></tr>
+          </table>
+          <div class="note" style="margin-top:12px">
+            <b>정직하게:</b> 지금 데모의 한도 판정은 지갑 앱 코드가 합니다. 최종 버전에서는 이 조건을 솔라나 프로그램(정책 계정)으로 옮겨서, 앱을 뜯어고쳐도 한도를 넘길 수 없게 만듭니다. 설계는 <code>program/README.md</code>에 있습니다.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>데모 지갑과 자금</h2>
+          <div class="rule" style="margin-top:10px"></div>
+          <p class="small">이 페이지는 심사위원이 바로 눌러 볼 수 있게 <b>devnet 전용 비서 키</b>를 페이지에 넣어 두었습니다. 실제 서비스에서는 비서 키가 기기 보안 영역에 있고, 여행자만 한도를 바꿀 수 있습니다.</p>
+          <p class="small muted" style="margin-top:8px">devnet SOL은 faucet.solana.com에서 받습니다(GitHub 로그인 필요). RPC 에어드롭은 2026년 현재 닫혀 있습니다.</p>
+          <div class="rule"></div>
+          <p class="fineprint">화면 금액은 데모 환율 1 SOL = 250,000원으로 환산한 표시값입니다. 실제 돈이 오가지 않습니다.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="wrap">
+    파도지갑 PADO · 부산 블록체인 해커톤 2026 Track 2 (Solana Venture) 출품 프로토타입 · Solana devnet<br>
+    화면의 금액·매장은 데모입니다. 실제 결제·정산은 일어나지 않습니다.
+  </footer>
+</div>
+
+<script>
+"use strict";
+(function () {
+  // ---- 데모 설정 ----
+  const RPC = "https://api.devnet.solana.com";
+  const KRW_PER_SOL = 250000;
+  const LAMPORTS = solanaWeb3.LAMPORTS_PER_SOL;
+  const MEMO_PROGRAM_ID = new solanaWeb3.PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+  const connection = new solanaWeb3.Connection(RPC, "confirmed");
+
+  // 데모 전용 비서 키 (devnet, 공개되어 있음). 실제 서비스에서는 기기 보안 영역에 둡니다.
+  const AGENT_SECRET = [69,66,37,222,75,126,120,176,137,120,116,108,127,255,106,7,193,21,200,51,169,177,25,71,12,137,114,9,30,218,241,245,76,35,227,137,100,218,84,243,16,170,144,87,194,190,185,18,187,163,47,45,126,6,240,29,14,179,241,44,5,66,245,135];
+
+  const MERCHANTS = [
+    {"code":"HAEUNDAE-01","name":"해운대 바다횟집","category":"food","categoryLabel":"식당","area":"해운대","addr":"C5LGcBop6qLYgqEJMF23Q2cRkJ7VHZ9kPd76XynnVUYG","qr":"assets/qr-haeundae.png","perk":"예약금 15,000원 · 4인석"},
+    {"code":"GWANGALLI-02","name":"광안리 파도서프","category":"leisure","categoryLabel":"레저","area":"광안리","addr":"6anfhgMafdDxqUE23QzBmYt2pCAZzANVDPge1y7QGquA","qr":"assets/qr-gwangalli.png","perk":"강습 예약금 · 2시간"},
+    {"code":"NAMPO-03","name":"남포동 씨앗커피","category":"cafe","categoryLabel":"카페","area":"남포동","addr":"FGqQuQ6noBNGNaxtJgbk9mwHLnER4URZZM3WcJbDVzGu","qr":"assets/qr-nampo.png","perk":"원두 200g · 8,000원"},
+    {"code":"SEOUL-ONLINE-09","name":"서울 온라인 기념품몰","category":"online","categoryLabel":"온라인","area":"서울","addr":"CxSAqECXdUUTbGKLPtCK2VoimqhSTsGvwzDf6NTyhQMP","qr":"","perk":"허용 목록 밖 매장 (차단 시연용)"}
+  ];
+
+  const DEFAULT_POLICY = {"agent":"버디","perTxLimit":20000,"dailyLimit":50000,"merchants":["HAEUNDAE-01","GWANGALLI-02","NAMPO-03"],"categories":["food","leisure","cafe"],"validUntil":"2026-12-31T23:59:59+09:00","duplicateWindowMs":180000};
+
+  const SCENARIO = [
+    { id:"s1", merchant:"HAEUNDAE-01", krw:15000, title:"저녁 예약금", line:"해운대 바다횟집 · 4인 예약금" },
+    { id:"s2", merchant:"NAMPO-03", krw:8000, title:"원두 주문", line:"남포동 씨앗커피 · 원두 200g" },
+    { id:"s3", merchant:"GWANGALLI-02", krw:45000, title:"서핑 강습 예약", line:"광안리 파도서프 · 2시간 강습" },
+    { id:"s4", merchant:"NAMPO-03", krw:8000, title:"같은 주문 재시도", line:"남포동 씨앗커피 · 원두 200g (같은 결제가 다시 옴)" },
+    { id:"s5", merchant:"SEOUL-ONLINE-09", krw:12000, title:"기념품 주문", line:"서울 온라인 기념품몰 · 12,000원 (목록 밖)" },
+    { id:"s6", merchant:"HAEUNDAE-01", krw:20000, title:"추가 인원 예약금", line:"해운대 바다횟집 · 2명 추가" },
+    { id:"s7", merchant:"GWANGALLI-02", krw:20000, title:"장비 대여", line:"광안리 파도서프 · 장비 대여" }
+  ];
+
+  const K = { policy:"pado.policy.v1", log:"pado.log.v1", sim:"pado.sim.v1", merchant:"pado.merchant.v1" };
+  const $ = (id) => document.getElementById(id);
+  const won = (n) => Number(n).toLocaleString("ko-KR") + "원";
+  const krwToSol = (krw) => krw / KRW_PER_SOL;
+  const sol = (n) => n.toFixed(4);
+  const short = (s) => s.slice(0, 6) + "…" + s.slice(-6);
+  const todayKst = () => new Date().toLocaleDateString("sv-SE", { timeZone:"Asia/Seoul" });
+
+  let policy = loadPolicy();
+  let agent = null;
+  let selectedMerchant = MERCHANTS[0];
+  let chainState = { spentToday:0, count:0, rows:[], ok:false };
+  let simState = { spentToday:0, rows:[] };
+  let running = false;
+
+  function loadPolicy() {
+    try {
+      const raw = localStorage.getItem(K.policy);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_POLICY));
+      const p = JSON.parse(raw);
+      return Object.assign(JSON.parse(JSON.stringify(DEFAULT_POLICY)), p);
+    } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_POLICY)); }
+  }
+  function savePolicy() { try { localStorage.setItem(K.policy, JSON.stringify(policy)); } catch (e) {} }
+  function loadJson(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); } catch (e) { return fallback; }
+  }
+  function saveJson(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+
+  // ---------- 정책 ----------
+  function policyReceipt() {
+    const rows = [
+      ["건당 한도", won(policy.perTxLimit), false],
+      ["하루 한도", won(policy.dailyLimit), false],
+      ["허용 매장", policy.merchants.map(codeLabel).join(", "), true],
+      ["위임 기간", policy.validUntil.slice(0, 10) + "까지", false],
+      ["중복 결제", "3분 안 같은 결제 차단", false]
+    ];
+    $("policy-receipt").innerHTML = rows.map((r) =>
+      '<div class="line' + (r[2] ? " wide" : "") + '"><span class="muted">' + r[0] + "</span><b>" + r[1] + "</b></div>").join("");
+    $("policy-tag").textContent = PADO.memoTag(policy);
+  }
+  function codeLabel(code) {
+    const m = MERCHANTS.find((x) => x.code === code);
+    return m ? m.name : code;
+  }
+
+  function buildPickers() {
+    const perTxBox = $("per-tx-chips");
+    perTxBox.innerHTML = "";
+    [10000, 20000, 30000].forEach((v) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = won(v);
+      b.dataset.v = String(v);
+      b.addEventListener("click", () => { $("per-tx").value = String(v); syncPickers(); });
+      perTxBox.appendChild(b);
+    });
+    const dailyBox = $("daily-chips");
+    dailyBox.innerHTML = "";
+    [50000, 100000, 200000].forEach((v) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = won(v);
+      b.dataset.v = String(v);
+      b.addEventListener("click", () => { $("daily").value = String(v); syncPickers(); });
+      dailyBox.appendChild(b);
+    });
+
+    const box = $("merch-picks");
+    box.innerHTML = "";
+    MERCHANTS.filter((m) => m.category !== "online").forEach((m) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "mpick"; b.dataset.code = m.code;
+      b.innerHTML = '<span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span>' +
+        "<span><b>" + m.name + "</b><span>" + m.area + " · " + m.categoryLabel + "</span></span>";
+      b.addEventListener("click", () => {
+        const i = policy.merchants.indexOf(m.code);
+        if (i >= 0) policy.merchants.splice(i, 1); else policy.merchants.push(m.code);
+        syncPickers();
+        $("apply-note").textContent = "바뀐 조건은 「위임」을 눌러야 비서에게 적용됩니다.";
+      });
+      box.appendChild(b);
+    });
+    syncPickers();
+  }
+
+  function syncPickers() {
+    const perTx = Number($("per-tx").value || 0);
+    const daily = Number($("daily").value || 0);
+    document.querySelectorAll("#per-tx-chips .chip").forEach((c) =>
+      c.setAttribute("aria-pressed", String(Number(c.dataset.v) === perTx)));
+    document.querySelectorAll("#daily-chips .chip").forEach((c) =>
+      c.setAttribute("aria-pressed", String(Number(c.dataset.v) === daily)));
+    document.querySelectorAll("#merch-picks .mpick").forEach((b) =>
+      b.setAttribute("aria-pressed", String(policy.merchants.indexOf(b.dataset.code) >= 0)));
+  }
+
+  function applyPolicy() {
+    const perTx = Math.max(1000, Number($("per-tx").value || 0));
+    const daily = Math.max(perTx, Number($("daily").value || 0));
+    policy.perTxLimit = perTx;
+    policy.dailyLimit = daily;
+    const until = new Date();
+    const v = $("until").value;
+    if (v === "today") until.setHours(23, 59, 59, 0);
+    else if (v === "week") until.setDate(until.getDate() + (7 - until.getDay()));
+    else { until.setMonth(11); until.setDate(31); until.setHours(23, 59, 59, 0); }
+    policy.validUntil = until.toISOString();
+    savePolicy();
+    $("per-tx").value = String(perTx);
+    $("daily").value = String(daily);
+    $("apply-note").textContent = "적용됨 · " + PADO.summarize(policy);
+    policyReceipt();
+    renderSpent();
+    resetScenario(false);
+    flash($("policy-state"), "적용됨");
+  }
+
+  function flash(el, text) {
+    const old = el.textContent;
+    el.textContent = text;
+    el.classList.add("live");
+    setTimeout(() => { el.textContent = old; el.classList.remove("live"); }, 1600);
+  }
+
+  // ---------- 지갑 ----------
+  function loadAgent() {
+    if (agent) return agent;
+    try { agent = solanaWeb3.Keypair.fromSecretKey(Uint8Array.from(AGENT_SECRET)); }
+    catch (e) { agent = null; }
+    return agent;
+  }
+
+  async function refreshBalances() {
+    loadAgent();
+    if (agent) {
+      $("agent-addr").textContent = agent.publicKey.toBase58();
+      $("a-addr").textContent = agent.publicKey.toBase58();
+    }
+    try {
+      const lamports = await connection.getBalance(agent.publicKey);
+      const v = lamports / LAMPORTS;
+      $("agent-bal").textContent = sol(v);
+      $("a-bal").textContent = sol(v);
+      $("agent-mode").textContent = "온체인 조회 · " + new Date().toLocaleTimeString("ko-KR", { hour:"2-digit", minute:"2-digit" });
+    } catch (e) {
+      $("agent-bal").textContent = "—";
+      $("a-bal").textContent = "—";
+      $("agent-mode").textContent = "RPC 응답 없음";
+    }
+  }
+
+  // 데모 키가 뚫려 자금이 바닥났을 때도 화면이 멈추지 않게, 부족분은 시뮬레이션으로 표시한다.
+  async function agentCanPay(krw) {
+    if (!agent) return false;
+    try {
+      const lamports = await connection.getBalance(agent.publicKey);
+      const need = Math.round(krwToSol(krw) * LAMPORTS) + 10000;
+      return lamports >= need;
+    } catch (e) { return false; }
+  }
+
+  // ---------- 오늘 사용액 (체인 재계산) ----------
+  async function readChainToday() {
+    loadAgent();
+    const out = { spentToday:0, count:0, rows:[], ok:false };
+    try {
+      const sigs = await connection.getSignaturesForAddress(agent.publicKey, { limit: 20 });
+      const today = todayKst();
+      for (const s of sigs) {
+        if (!s.blockTime) continue;
+        const day = new Date(s.blockTime * 1000).toLocaleDateString("sv-SE", { timeZone:"Asia/Seoul" });
+        if (day !== today) continue;
+        const tx = await connection.getParsedTransaction(s.signature, { maxSupportedTransactionVersion:0 });
+        const memo = findMemo(tx);
+        const m = /krw=(\d+)/.exec(memo || "");
+        if (!m) continue;
+        const krw = Number(m[1]);
+        out.spentToday += krw;
+        out.count += 1;
+        out.rows.push({ sig:s.signature, krw, memo, at:(s.blockTime || 0) * 1000, mode:"onchain" });
+      }
+      out.ok = true;
+    } catch (e) { out.ok = false; }
+    return out;
+  }
+
+  function findMemo(tx) {
+    try {
+      const ixs = tx && tx.transaction && tx.transaction.message && tx.transaction.message.instructions;
+      if (!ixs) return "";
+      for (const ix of ixs) {
+        if (ix.program === "spl-memo" && typeof ix.parsed === "string") return ix.parsed;
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function simRows() {
+    const today = todayKst();
+    return (simState.rows || []).filter((r) => r.day === today);
+  }
+
+  async function renderSpent() {
+    chainState = await readChainToday();
+    const sims = simRows();
+    const simSum = sims.reduce((a, r) => a + Number(r.krw || 0), 0);
+    const spent = chainState.spentToday + simSum;
+    const daily = Number(policy.dailyLimit || 0);
+    $("spent-krw").textContent = won(spent);
+    $("spent-of").textContent = "/ " + won(daily);
+    $("spent-bar").style.width = Math.min(100, daily ? (spent / daily) * 100 : 0) + "%";
+    $("spent-left").textContent = "남은 한도 " + won(Math.max(0, daily - spent));
+    $("spent-count").textContent = "결제 " + (chainState.count + sims.length) + "건";
+    $("spent-src").textContent = simSum > 0 ? (chainState.ok ? "온체인 + 시뮬레이션" : "시뮬레이션") : (chainState.ok ? "온체인 기준" : "로컬 기록 기준");
+    $("spent-src").className = "tag " + (chainState.ok && simSum === 0 ? "gray" : "warn");
+    const note = $("sim-note");
+    if (simSum > 0) {
+      note.classList.remove("hide");
+      note.textContent = "시뮬레이션 " + won(simSum) + "이 포함되어 있습니다(자금 부족으로 실제 전송되지 않은 건).";
+    } else {
+      note.classList.add("hide");
+    }
+    renderLog();
+  }
+
+  function renderLog() {
+    const rows = chainState.rows.concat(simRows().map((r) => ({
+      sig:null, krw:r.krw, memo:r.memo, at:r.at, mode:"sim"
+    }))).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 7);
+    const box = $("log-list");
+    if (!rows.length) {
+      box.innerHTML = '<li><span class="dot"></span><span class="body"><b class="muted small">아직 결제 기록이 없습니다.</b></span></li>';
+      return;
+    }
+    box.innerHTML = "";
+    rows.forEach((r) => {
+      const li = document.createElement("li");
+      li.className = r.mode === "onchain" ? "ok" : "sim";
+      const when = r.at ? new Date(r.at).toLocaleString("ko-KR", { month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
+      const merchant = merchantFromMemo(r.memo);
+      const link = r.sig
+        ? '<a class="mono" href="https://explorer.solana.com/tx/' + r.sig + '?cluster=devnet" target="_blank" rel="noreferrer">' + short(r.sig) + " · explorer</a>"
+        : '<span class="small muted">시뮬레이션</span>';
+      li.innerHTML = '<span class="dot"></span><span class="body"><b>' + (merchant || "결제") + "</b>" +
+        '<span class="why">' + when + " · " + link + "</span></span>" +
+        '<span class="side"><span class="amt">' + won(r.krw) + "</span></span>";
+      box.appendChild(li);
+    });
+  }
+
+  function merchantFromMemo(memo) {
+    const m = /merchant=([A-Z0-9-]+)/.exec(memo || "");
+    if (!m) return "";
+    const found = MERCHANTS.find((x) => x.code === m[1]);
+    return found ? found.name : m[1];
+  }
+
+  // ---------- 결제 ----------
+  function memoFor(order) {
+    return "pado|v1|agent=" + policy.agent + "|" + PADO.memoTag(policy) +
+      "|merchant=" + order.merchant + "|krw=" + order.krw + "|d=" + todayKst() +
+      "|o=" + order.id + Date.now().toString(36);
+  }
+
+  async function sendPayment(order) {
+    loadAgent();
+    const merchant = MERCHANTS.find((m) => m.code === order.merchant);
+    const lamports = Math.round(krwToSol(order.krw) * LAMPORTS);
+    const tx = new solanaWeb3.Transaction().add(
+      solanaWeb3.SystemProgram.transfer({ fromPubkey: agent.publicKey, toPubkey: new solanaWeb3.PublicKey(merchant.addr), lamports }),
+      new solanaWeb3.TransactionInstruction({
+        keys: [], programId: MEMO_PROGRAM_ID, data: new TextEncoder().encode(memoFor(order))
+      })
+    );
+    const sig = await solanaWeb3.sendAndConfirmTransaction(connection, tx, [agent], { commitment:"confirmed" });
+    return sig;
+  }
+
+  function currentState() {
+    const sims = simRows();
+    const simSum = sims.reduce((a, r) => a + Number(r.krw || 0), 0);
+    const recent = chainState.rows.concat(sims.map((r) => ({ merchant:r.merchant, krw:r.krw, at:r.at })));
+    return { spentToday: chainState.spentToday + simSum, recent };
+  }
+
+  // ---------- 시나리오 ----------
+  let results = {};
+
+  function resetScenario(rerender) {
+    results = {};
+    renderScenario();
+    if (rerender !== false) renderSpent();
+  }
+
+  function renderScenario() {
+    const box = $("run-list");
+    box.innerHTML = "";
+    SCENARIO.forEach((step) => {
+      const r = results[step.id];
+      const li = document.createElement("li");
+      li.id = "row-" + step.id;
+      if (r) li.className = r.mode === "blocked" ? "bad" : (r.mode === "onchain" ? "ok" : (r.mode === "sim" ? "sim" : ""));
+      const badge = r
+        ? (r.mode === "blocked"
+          ? '<span class="tag bad">' + r.label + "</span>"
+          : (r.mode === "onchain" ? '<span class="tag">승인 · 온체인</span>' : '<span class="tag warn">승인 · 시뮬레이션</span>'))
+        : '<span class="tag gray">대기</span>';
+      const why = r ? r.reason : step.line;
+      const tail = r && r.sig
+        ? ' <a class="mono" href="https://explorer.solana.com/tx/' + r.sig + '?cluster=devnet" target="_blank" rel="noreferrer">' + short(r.sig) + " · explorer</a>"
+        : "";
+      li.innerHTML = '<span class="dot"></span><span class="body"><b>' + step.title + " · " + codeLabel(step.merchant) + "</b>" +
+        '<span class="why">' + why + tail + "</span></span>" +
+        '<span class="side"><span class="amt">' + won(step.krw) + "</span>" + badge + "</span>";
+      box.appendChild(li);
+    });
+  }
+
+  async function runStep(step) {
+    const merchant = MERCHANTS.find((m) => m.code === step.merchant);
+    const order = { id: step.id, merchant: step.merchant, category: merchant.category, krw: step.krw };
+    const verdict = PADO.evaluate(policy, order, currentState(), Date.now());
+
+    if (!verdict.ok) {
+      results[step.id] = { mode:"blocked", label:verdict.label, reason:verdict.reason };
+      renderScenario();
+      return verdict;
+    }
+
+    const funded = await agentCanPay(step.krw);
+    if (!funded) {
+      const reason = "정책은 통과했지만 비서 지갑 자금이 없어 실제 전송 없이 시뮬레이션으로 기록했습니다.";
+      results[step.id] = { mode:"sim", reason };
+      simState.rows.push({ day:todayKst(), merchant:step.merchant, krw:step.krw, at:Date.now(), memo:memoFor(order) });
+      saveJson(K.sim, simState);
+      renderScenario();
+      await renderSpent();
+      return verdict;
+    }
+
+    try {
+      const sig = await sendPayment(order);
+      results[step.id] = { mode:"onchain", reason:"정책 통과 → devnet 전송·확정", sig };
+      renderScenario();
+      await renderSpent();
+      return verdict;
+    } catch (e) {
+      const msg = (e && (e.message || String(e))) || "";
+      const reason = /Attempt to debit|InvalidAccountForFee|insufficient|no record of a prior credit/i.test(msg)
+        ? "자금이 부족해 노드가 전송을 거부했습니다(트랜잭션 형식은 정상)."
+        : "전송 실패: " + msg.slice(0, 120);
+      results[step.id] = { mode:"sim", reason };
+      simState.rows.push({ day:todayKst(), merchant:step.merchant, krw:step.krw, at:Date.now(), memo:memoFor(order) });
+      saveJson(K.sim, simState);
+      renderScenario();
+      await renderSpent();
+      return verdict;
+    }
+  }
+
+  async function runAll() {
+    if (running) return;
+    running = true;
+    $("btn-run").disabled = true;
+    $("run-state").textContent = "실행 중";
+    results = {};
+    renderScenario();
+    for (const step of SCENARIO) {
+      $("run-state").textContent = "실행 중 · " + step.title;
+      await runStep(step);
+      await sleep(520);
+    }
+    $("run-state").textContent = "완료";
+    $("btn-run").disabled = false;
+    running = false;
+    summarizeRun();
+    await renderSpent();
+    await renderMerchant();
+  }
+
+  function summarizeRun() {
+    const list = SCENARIO.map((s) => results[s.id]).filter(Boolean);
+    const ok = list.filter((r) => r.mode === "onchain").length;
+    const sim = list.filter((r) => r.mode === "sim").length;
+    const blocked = list.filter((r) => r.mode === "blocked").length;
+    $("run-summary").textContent = "승인 " + ok + "건(온체인) · 차단 " + blocked + "건" + (sim ? " · 시뮬레이션 " + sim + "건" : "");
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------- 매장 ----------
+  function buildMerchantPick() {
+    const box = $("merch-list");
+    box.innerHTML = "";
+    MERCHANTS.filter((m) => m.category !== "online").forEach((m) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "mpick";
+      b.setAttribute("aria-pressed", String(m.code === selectedMerchant.code));
+      b.innerHTML = "<span><b>" + m.name + "</b><span>" + m.area + " · " + m.categoryLabel + " · " + m.perk + "</span></span>";
+      b.addEventListener("click", () => { selectedMerchant = m; buildMerchantPick(); renderMerchant(); });
+      box.appendChild(b);
+    });
+  }
+
+  async function renderMerchant() {
+    $("m-addr").textContent = selectedMerchant.addr;
+    $("m-sub").textContent = selectedMerchant.name + " · " + selectedMerchant.area;
+    try {
+      const pk = new solanaWeb3.PublicKey(selectedMerchant.addr);
+      const lamports = await connection.getBalance(pk);
+      $("m-bal").textContent = sol(lamports / LAMPORTS);
+      $("m-status").textContent = "devnet 조회";
+      const sigs = await connection.getSignaturesForAddress(pk, { limit: 8 });
+      const box = $("m-tx");
+      if (!sigs.length) {
+        box.innerHTML = '<li><span class="dot"></span><span class="body"><b class="muted small">아직 이 매장으로 들어온 정산이 없습니다. 비서 탭에서 심부름을 실행하면 여기에 나타납니다.</b></span></li>';
+        return;
+      }
+      box.innerHTML = "";
+      for (const s of sigs) {
+        const li = document.createElement("li");
+        const when = s.blockTime ? new Date(s.blockTime * 1000).toLocaleString("ko-KR", { month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
+        let memo = "";
+        try {
+          const tx = await connection.getParsedTransaction(s.signature, { maxSupportedTransactionVersion:0 });
+          memo = findMemo(tx);
+        } catch (e) {}
+        const m = /krw=(\d+)/.exec(memo || "");
+        li.className = m ? "ok" : "";
+        li.innerHTML = '<span class="dot"></span><span class="body"><b>' + (m ? won(Number(m[1])) : "거래") + "</b>" +
+          '<span class="why">' + when + ' · <a class="mono" href="https://explorer.solana.com/tx/' + s.signature + '?cluster=devnet" target="_blank" rel="noreferrer">' + short(s.signature) + "</a></span>" +
+          (memo ? '<span class="why mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + memo + "</span>" : "") +
+          "</span>";
+        box.appendChild(li);
+      }
+    } catch (e) {
+      $("m-bal").textContent = "—";
+      $("m-status").textContent = "조회 실패";
+    }
+  }
+
+  // ---------- 탭 ----------
+  function bindTabs() {
+    document.querySelectorAll("nav.tabs button").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("nav.tabs button").forEach((x) => x.setAttribute("aria-selected", "false"));
+        b.setAttribute("aria-selected", "true");
+        ["owner", "agent", "merchant", "about"].forEach((p) =>
+          $("panel-" + p).classList.toggle("hide", p !== b.id.replace("tab-", "")));
+        if (b.id === "tab-merchant") renderMerchant();
+        if (b.id === "tab-owner") renderSpent();
+        window.scrollTo({ top:0, behavior:"smooth" });
+      });
+    });
+  }
+
+  function bind() {
+    bindTabs();
+    $("btn-refresh").addEventListener("click", () => { refreshBalances(); renderSpent(); });
+    $("m-refresh").addEventListener("click", renderMerchant);
+    $("btn-apply").addEventListener("click", applyPolicy);
+    $("btn-run").addEventListener("click", runAll);
+    $("btn-reset").addEventListener("click", () => { resetScenario(true); $("run-state").textContent = "대기"; $("run-summary").textContent = "아직 실행 전"; });
+    $("per-tx").addEventListener("input", syncPickers);
+    $("daily").addEventListener("input", syncPickers);
+    $("until").addEventListener("change", () => {
+      const v = $("until").value;
+      if (v === "today") { $("apply-note").textContent = "「위임」을 누르면 오늘 자정까지로 적용됩니다."; }
+    });
+  }
+
+  function init() {
+    loadAgent();
+    buildPickers();
+    buildMerchantPick();
+    policyReceipt();
+    $("per-tx").value = String(policy.perTxLimit);
+    $("daily").value = String(policy.dailyLimit);
+    syncPickers();
+    simState = loadJson(K.sim, { spentToday:0, rows:[] });
+
+    const savedM = localStorage.getItem(K.merchant);
+    const found = MERCHANTS.find((m) => m.code === savedM);
+    if (found) selectedMerchant = found;
+
+    resetScenario(false);
+    renderScenario();
+    bind();
+    refreshBalances();
+    renderSpent();
+    renderMerchant();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+</script>
+</body>
+</html>
