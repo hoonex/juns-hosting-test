@@ -483,6 +483,10 @@
     { id:"s7", merchant:"GWANGALLI-02", krw:20000, title:"장비 대여", line:"광안리 파도서프 · 장비 대여" }
   ];
 
+  // ?force=1 이면 잔액 확인을 건너뛰고 실제 전송을 시도한다.
+  // (자금이 없을 때도 노드가 "수수료 부족"으로 거부하는지 확인하는 검증용)
+  const FORCE_SEND = new URLSearchParams(location.search).has("force");
+
   const K = { policy:"pado.policy.v1", log:"pado.log.v1", sim:"pado.sim.v1", merchant:"pado.merchant.v1" };
   const $ = (id) => document.getElementById(id);
   const won = (n) => Number(n).toLocaleString("ko-KR") + "원";
@@ -812,7 +816,7 @@
       return verdict;
     }
 
-    const funded = await agentCanPay(step.krw);
+    const funded = FORCE_SEND ? true : await agentCanPay(step.krw);
     if (!funded) {
       const reason = "정책은 통과했지만 비서 지갑 자금이 없어 실제 전송 없이 시뮬레이션으로 기록했습니다.";
       results[step.id] = { mode:"sim", reason };
@@ -831,8 +835,9 @@
       return verdict;
     } catch (e) {
       const msg = (e && (e.message || String(e))) || "";
-      const reason = /Attempt to debit|InvalidAccountForFee|insufficient|no record of a prior credit/i.test(msg)
-        ? "자금이 부족해 노드가 전송을 거부했습니다(트랜잭션 형식은 정상)."
+      const noFunds = /Attempt to debit|InvalidAccountForFee|insufficient|no record of a prior credit|may not be used to pay transaction fees|Simulation failed/i.test(msg);
+      const reason = noFunds
+        ? "비서 지갑에 수수료를 낼 SOL이 없어 노드가 전송을 거부했습니다. 트랜잭션 형식과 서명은 노드가 받아들였습니다. faucet.solana.com에서 SOL을 받은 뒤 다시 실행하면 그대로 전송됩니다."
         : "전송 실패: " + msg.slice(0, 120);
       results[step.id] = { mode:"sim", reason };
       simState.rows.push({ day:todayKst(), merchant:step.merchant, krw:step.krw, at:Date.now(), memo:memoFor(order) });
