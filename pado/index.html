@@ -522,6 +522,7 @@
   const todayKst = () => new Date().toLocaleDateString("sv-SE", { timeZone:"Asia/Seoul" });
 
   let policy = loadPolicy();
+  let pendingMerchants = policy.merchants.slice();
   let agent = null;
   let selectedMerchant = MERCHANTS[0];
   let chainState = { spentToday:0, count:0, rows:[], ok:false };
@@ -588,8 +589,8 @@
       b.innerHTML = '<span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span>' +
         "<span><b>" + m.name + "</b><span>" + m.area + " · " + m.categoryLabel + "</span></span>";
       b.addEventListener("click", () => {
-        const i = policy.merchants.indexOf(m.code);
-        if (i >= 0) policy.merchants.splice(i, 1); else policy.merchants.push(m.code);
+        const i = pendingMerchants.indexOf(m.code);
+        if (i >= 0) pendingMerchants.splice(i, 1); else pendingMerchants.push(m.code);
         syncPickers();
         $("apply-note").textContent = "바뀐 조건은 「위임」을 눌러야 비서에게 적용됩니다.";
       });
@@ -606,7 +607,7 @@
     document.querySelectorAll("#daily-chips .chip").forEach((c) =>
       c.setAttribute("aria-pressed", String(Number(c.dataset.v) === daily)));
     document.querySelectorAll("#merch-picks .mpick").forEach((b) =>
-      b.setAttribute("aria-pressed", String(policy.merchants.indexOf(b.dataset.code) >= 0)));
+      b.setAttribute("aria-pressed", String(pendingMerchants.indexOf(b.dataset.code) >= 0)));
   }
 
   function applyPolicy() {
@@ -614,8 +615,10 @@
     const daily = Math.max(perTx, Number($("daily").value || 0));
     policy.perTxLimit = perTx;
     policy.dailyLimit = daily;
+    policy.merchants = pendingMerchants.slice();
     const until = new Date();
     const v = $("until").value;
+    policy.untilKey = v;
     if (v === "today") until.setHours(23, 59, 59, 0);
     else if (v === "week") until.setDate(until.getDate() + (7 - until.getDay()));
     else { until.setMonth(11); until.setDate(31); until.setHours(23, 59, 59, 0); }
@@ -1001,6 +1004,8 @@
     policyReceipt();
     $("per-tx").value = String(policy.perTxLimit);
     $("daily").value = String(policy.dailyLimit);
+    $("until").value = policy.untilKey || "month";
+    pendingMerchants = policy.merchants.slice();
     syncPickers();
     // 시뮬레이션 사용액은 저장하지 않는다. 실제 온체인 사용액만 체인에서 다시 읽는다.
     simState = { spentToday:0, rows:[] };
