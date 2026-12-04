@@ -267,8 +267,11 @@
         </div>
 
         <div class="card">
-          <h2>정책 정하기</h2>
-          <p class="sub">AI에게 돈을 맡길 때 걸어 두는 조건입니다. 바꾸면 바로 적용됩니다.</p>
+          <div class="between">
+            <h2>정책 정하기</h2>
+            <button class="btn ghost small" id="btn-default" type="button">기본 조건</button>
+          </div>
+          <p class="sub">AI에게 돈을 맡길 때 걸어 두는 조건입니다. 바꾼 뒤 「위임」을 누르면 적용됩니다.</p>
           <div class="rule"></div>
 
           <label class="lbl" for="per-tx">건당 한도</label>
@@ -640,6 +643,19 @@
     setTimeout(() => { el.textContent = old; el.classList.remove("live"); }, 1600);
   }
 
+  function resetPolicyToDefault() {
+    policy = JSON.parse(JSON.stringify(DEFAULT_POLICY));
+    pendingMerchants = policy.merchants.slice();
+    savePolicy();
+    $("per-tx").value = String(policy.perTxLimit);
+    $("daily").value = String(policy.dailyLimit);
+    $("until").value = "month";
+    syncPickers();
+    policyReceipt();
+    resetScenario(true);
+    $("apply-note").textContent = "기본 조건으로 되돌렸습니다. 「위임」을 누르면 그대로 적용됩니다.";
+  }
+
   // ---------- 지갑 ----------
   function loadAgent() {
     if (agent) return agent;
@@ -981,6 +997,7 @@
     $("btn-refresh").addEventListener("click", () => { refreshBalances(); renderSpent(); });
     $("m-refresh").addEventListener("click", renderMerchant);
     $("btn-apply").addEventListener("click", applyPolicy);
+    $("btn-default").addEventListener("click", resetPolicyToDefault);
     $("btn-run").addEventListener("click", runAll);
     $("btn-reset").addEventListener("click", () => {
       // 시뮬레이션 기록은 이번 화면 안에서만 쓴다. 초기화 뒤에 남은 한도를 갉아먹지 않게.
