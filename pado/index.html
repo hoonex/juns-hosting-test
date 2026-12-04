@@ -847,7 +847,6 @@
       const reason = "정책은 통과했지만 비서 지갑 자금이 없어 실제 전송 없이 시뮬레이션으로 기록했습니다.";
       results[step.id] = { mode:"sim", reason };
       simState.rows.push({ day:todayKst(), merchant:step.merchant, krw:step.krw, at:Date.now(), memo:memoFor(order) });
-      saveJson(K.sim, simState);
       renderScenario();
       await renderSpent();
       return verdict;
@@ -867,7 +866,6 @@
         : "전송 실패: " + msg.slice(0, 120);
       results[step.id] = { mode:"sim", reason };
       simState.rows.push({ day:todayKst(), merchant:step.merchant, krw:step.krw, at:Date.now(), memo:memoFor(order) });
-      saveJson(K.sim, simState);
       renderScenario();
       await renderSpent();
       return verdict;
@@ -981,7 +979,13 @@
     $("m-refresh").addEventListener("click", renderMerchant);
     $("btn-apply").addEventListener("click", applyPolicy);
     $("btn-run").addEventListener("click", runAll);
-    $("btn-reset").addEventListener("click", () => { resetScenario(true); $("run-state").textContent = "대기"; $("run-summary").textContent = "아직 실행 전"; });
+    $("btn-reset").addEventListener("click", () => {
+      // 시뮬레이션 기록은 이번 화면 안에서만 쓴다. 초기화 뒤에 남은 한도를 갉아먹지 않게.
+      simState = { spentToday:0, rows:[] };
+      resetScenario(true);
+      $("run-state").textContent = "대기";
+      $("run-summary").textContent = "아직 실행 전";
+    });
     $("per-tx").addEventListener("input", syncPickers);
     $("daily").addEventListener("input", syncPickers);
     $("until").addEventListener("change", () => {
@@ -998,7 +1002,8 @@
     $("per-tx").value = String(policy.perTxLimit);
     $("daily").value = String(policy.dailyLimit);
     syncPickers();
-    simState = loadJson(K.sim, { spentToday:0, rows:[] });
+    // 시뮬레이션 사용액은 저장하지 않는다. 실제 온체인 사용액만 체인에서 다시 읽는다.
+    simState = { spentToday:0, rows:[] };
 
     const savedM = localStorage.getItem(K.merchant);
     const found = MERCHANTS.find((m) => m.code === savedM);
