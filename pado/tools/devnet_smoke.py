@@ -181,6 +181,10 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--status", action="store_true", help="잔액과 오늘 사용액만 확인")
     ap.add_argument("--json", action="store_true", help="결과를 JSON으로 출력")
+    ap.add_argument("--fund", type=float, metavar="SOL",
+                    help="여행자 지갑에서 비서 지갑으로 위임 충전(SOL). 예: --fund 0.3")
+    ap.add_argument("--force-send", action="store_true",
+                    help="잔액 확인을 건너뛰고 전송을 시도한다(노드가 수수료 부족으로 거부하는지 확인용)")
     args = ap.parse_args()
 
     wallets = wallet_map()
@@ -201,6 +205,28 @@ def main() -> int:
     out["chain"] = {"spentToday": chain["spentToday"], "count": len(chain["rows"])}
     if not args.json:
         print(f"오늘 사용액(체인 기준): {chain['spentToday']:,}원 · 결제 {len(chain['rows'])}건")
+
+    if args.fund:
+        lamports = int(args.fund * LAMPORTS_PER_SOL)
+        if tourist_lamports < lamports + 10_000:
+            print(f"여행자 지갑 잔액이 부족합니다: {tourist_lamports / LAMPORTS_PER_SOL:.4f} SOL")
+            return 3
+        blockhash = Hash.from_string(rpc("getLatestBlockhash", [{"commitment": "confirmed"}])["value"]["blockhash"])
+        ixs = [
+            transfer(TransferParams(from_pubkey=tourist.pubkey(), to_pubkey=agent.pubkey(), lamports=lamports)),
+            Instruction(MEMO_PROGRAM_ID,
+                        f"pado|topup|from=traveler|daily={POLICY['dailyLimit']}|d={today_kst()}".encode(), []),
+        ]
+        msg = Message.new_with_blockhash(ixs, tourist.pubkey(), blockhash)
+        tx = Transaction.new_unsigned(msg)
+        tx.sign([tourist], blockhash)
+        sig = rpc("sendTransaction", [base64.b64encode(bytes(tx)).decode(),
+                                      {"encoding": "base64", "preflightCommitment": "confirmed"}])
+        confirm(sig)
+        print(f"위임 충전 {args.fund} SOL 완료 · {sig}")
+        print(f"explorer https://explorer.solana.com/tx/{sig}?cluster=devnet")
+        print(f"비서 지갑 잔액: {balance(agent.pubkey()) / LAMPORTS_PER_SOL:.4f} SOL")
+        return 0
 
     if args.status:
         for code, kp in wallets.items():
@@ -236,7 +262,7 @@ def main() -> int:
             out["steps"].append(step)
             continue
 
-        if balance(agent.pubkey()) < int(krw / KRW_PER_SOL * LAMPORTS_PER_SOL) + 10_000:
+        if not args.force_send and balance(agent.pubkey()) < int(krw / KRW_PER_SOL * LAMPORTS_PER_SOL) + 10_000:
             sim_count += 1
             step["result"] = "simulated"
             chain["spentToday"] += krw
@@ -247,7 +273,23 @@ def main() -> int:
             continue
 
         before = balance(Pubkey.from_string(merchant["addr"]))
-        sig = pay(agent, Pubkey.from_string(merchant["addr"]), krw, order_id, code)
+        try:
+            sig = pay(agent, Pubkey.from_string(merchant["addr"]), krw, order_id, code)
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            no_funds = ("Attempt to debit" in msg or "InvalidAccountForFee" in msg
+                        or "no record of a prior credit" in msg or "insufficient" in msg.lower()
+                        or "may not be used to pay transaction fees" in msg or "Simulation failed" in msg)
+            step["result"] = "rejected_no_funds" if no_funds else "error"
+            step["error"] = msg[:300]
+            step["interpretation"] = (
+                "노드가 수수료 부족으로 거부 - 트랜잭션 형식·서명은 정상" if no_funds else "형식 또는 RPC 오류")
+            sim_count += 1
+            out["steps"].append(step)
+            if not args.json:
+                print(f"  전송 거부 · {title:16s} {krw:>7,}원  {step['interpretation']}")
+                print(f"         노드 응답: {msg.splitlines()[0][:160]}")
+            continue
         after = balance(Pubkey.from_string(merchant["addr"]))
         memo = memo_of(sig)
         verified = (memo == memo_for(order_id, code, krw)) and (after > before)

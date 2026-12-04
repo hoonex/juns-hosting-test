@@ -6,6 +6,10 @@
 <meta name="color-scheme" content="light">
 <title>파도지갑 — AI 여행 비서 지출 한도 지갑 (Solana devnet)</title>
 <meta name="description" content="부산 여행 AI 비서에게 하루·건당·허용 매장 한도를 걸어 결제를 맡기는 지출 한도 지갑. Solana devnet 프로토타입.">
+<meta property="og:title" content="파도지갑 PADO — AI 여행 비서 지출 한도 지갑">
+<meta property="og:description" content="카드 대신 한도를 주는 지갑. 부산 여행 AI 비서가 예약·강습·카페 결제를 대신하고, 한도를 넘으면 서명하지 않습니다. Solana devnet 데모.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#04121f">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <script src="vendor/web3.min.js"></script>
 <script src="lib/policy.js"></script>
@@ -148,6 +152,22 @@
   .hide{display:none !important}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   footer.wrap{margin-top:22px;color:var(--muted);font-size:11.5px;line-height:1.6}
+  #run-card{scroll-margin-top:78px}
+
+  /* 좁은 화면: 탭 한 줄 유지, 결과 행을 두 줄로 풀어 제목이 잘리지 않게 */
+  @media(max-width:560px){
+    .top-in{padding:18px 0 38px}
+    .brand{min-width:0}
+    .brand p{text-wrap:balance}
+    .net{font-size:10px;padding:4px 8px;letter-spacing:.06em}
+    nav.tabs button{font-size:13px;gap:4px;padding:9px 2px;white-space:nowrap}
+    nav.tabs button svg{width:15px;height:15px;flex:0 0 auto}
+    .addr{font-size:11px;letter-spacing:-.15px}
+    ul.steps>li{display:grid;grid-template-columns:9px minmax(0,1fr);gap:4px 10px}
+    ul.steps>li .dot{grid-column:1;grid-row:1}
+    ul.steps>li .body{grid-column:2;grid-row:1}
+    ul.steps>li .side{grid-column:2;grid-row:2;flex-direction:row;align-items:center;justify-content:space-between;margin:2px 0 0}
+  }
 </style>
 </head>
 <body>
@@ -350,7 +370,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="run-card">
         <div class="between">
           <h2>결제 시도</h2>
           <span class="small muted" id="run-summary">아직 실행 전</span>
@@ -861,6 +881,11 @@
     $("run-state").textContent = "실행 중";
     results = {};
     renderScenario();
+    // 좁은 화면에서는 결과 카드가 아래에 있으므로 실행과 동시에 결과로 이동한다.
+    if (window.matchMedia("(max-width:899px)").matches) {
+      const card = document.getElementById("run-card");
+      if (card) card.scrollIntoView({ behavior:"smooth", block:"start" });
+    }
     for (const step of SCENARIO) {
       $("run-state").textContent = "실행 중 · " + step.title;
       await runStep(step);
